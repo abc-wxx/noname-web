@@ -74,7 +74,8 @@ window.config = {
 	alteredSkills: [],
 	brokenFile: [],
 
-	theme: "woodden",
+	theme: "simple",
+	splash_style: "style2",
 	layout: "mobile",
 	card_style: "default",
 	cardback_style: "default",

@@ -35,7 +35,7 @@ export class Library {
 	updateURLS = updateURLs;
 	updateURL = updateURLs.github;
 	mirrorURL = updateURLs.coding;
-	hallURL = "";
+	hallURL = "wss://noname-server.pages.dev:443";
 	assetURL = assetURL;
 	userAgent = userAgent;
 	characterDefaultPicturePath = characterDefaultPicturePath;
@@ -1349,7 +1349,7 @@ export class Library {
 			config: {
 				theme: {
 					name: "主题",
-					init: "woodden",
+					init: "simple",
 					item: {},
 					visualMenu: function (node, link) {
 						if (!node.menu) {
