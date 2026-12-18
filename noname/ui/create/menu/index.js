@@ -153,7 +153,27 @@ export function createMenu(connectMenu, tabs, config) {
 		menuTabBar.style.height = "3px";
 	}
 	var menuContent = ui.create.div(".menu-content", menu);
+		var moveTabBar = function (tab) {
+		var cssZoom = parseFloat(getComputedStyle(menu).zoom); // 手机布局 phone.css 的 zoom:1.3
+		var zoom = get.menuZoom() * (isNaN(cssZoom) ? 1 : cssZoom);
+		if (!zoom) zoom = 1;
+		menuTabBar.style.transform =
+			"translateX(" +
+			(tab.getBoundingClientRect().left - tab.parentNode.firstChild.getBoundingClientRect().left) / zoom +
+			"px)";
+	};
 	var clickTab = function () {
+		if (this.classList.contains("disabled")) return;
+		var active = this.parentNode.querySelector(".active");
+		if (active) {
+			active.classList.remove("active");
+			active._link.remove();
+		}
+		this.classList.add("active");
+		moveTabBar(this);
+		menuContent.appendChild(this._link);
+	};
+	/*var clickTab = function () {
 		if (this.classList.contains("disabled")) return;
 		var active = this.parentNode.querySelector(".active");
 		if (active) {
@@ -175,7 +195,7 @@ export function createMenu(connectMenu, tabs, config) {
 				return;
 			}
 		}
-	};
+	};*/
 	var pages = [];
 	for (var i = 0; i < tabs.length; i++) {
 		var active = i === (config.init || 0);
