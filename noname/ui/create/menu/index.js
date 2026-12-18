@@ -2,6 +2,36 @@ import { ui, game, get, lib, _status } from "../../../../noname.js";
 
 export function openMenu(node, e, onclose) {
 	popupContainer.innerHTML = "";
+	popupContainer.appendChild(node); // 先挂进 DOM，computedStyle 才拿得到真实 zoom
+
+	var cssZoom = parseFloat(getComputedStyle(node).zoom) || 1; // 手机布局下是 1.3
+	var zoom = get.menuZoom() * cssZoom; // 视觉像素 → 弹层自身坐标
+
+	var left = Math.round(e.clientX / zoom);
+	if (node.classList.contains("visual")) {
+		for (var i = 0; i < node.childElementCount; i++) {
+			if (node.childNodes[i].update) {
+				node.childNodes[i].update();
+			}
+		}
+	}
+	var height = node.getBoundingClientRect().height / zoom; // 弹层自身坐标下的高度
+	var idealtop = e.clientY / zoom;
+	var winHeight = ui.window.offsetHeight * get.menuZoom(); // 窗口的视觉高度
+	if (idealtop < 10) {
+		idealtop = 10;
+	} else if ((idealtop + height) * zoom + 10 > winHeight) {
+		idealtop = (winHeight - 10) / zoom - height;
+	}
+	node.style.top = idealtop + "px";
+	node.style.left = left + "px";
+
+	popupContainer.classList.remove("hidden");
+	popupContainer.onclose = onclose;
+}
+
+/*export function openMenu(node, e, onclose) {
+	popupContainer.innerHTML = "";
 	var left = Math.round(e.clientX / get.menuZoom());
 	var zoom = get.is.phoneLayout() ? 1.3 : 1;
 	popupContainer.appendChild(node);
@@ -35,7 +65,7 @@ export function openMenu(node, e, onclose) {
 
 	popupContainer.classList.remove("hidden");
 	popupContainer.onclose = onclose;
-}
+}*/
 export function clickToggle() {
 	if (this.classList.contains("disabled")) return;
 	this.classList.toggle("on");
