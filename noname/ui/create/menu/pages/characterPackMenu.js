@@ -105,6 +105,112 @@ export const characterPackMenu = function (connectMenu) {
 			}
 		}
 	};
+	/**
+	 * 【修复】整包「开启」开关与子包开关 / 本模式禁将表联动
+	 *
+	 * 关闭整包时：
+	 *   1. 把该包武将立即加入当前模式的禁将表（lib.config[当前模式 + "_banned"]），本局立刻生效，不用刷新页面；
+	 *      只记录「被这里自动加进去的」武将，重新开启整包时原样移出，不会破坏玩家手动禁用的武将和之前单独关掉的子包；
+	 *   2. 该包页面下的子包开关（神话再临·风/火/林/山/阴/雷……）全部置为 off 并禁止点击；
+	 *   3. 刷新武将卡的灰色「已禁用」标记。
+	 * 重新开启整包时反向恢复。
+	 */
+	var autoBannedPackChars = lib.config.characterPackAutoBanned || {};
+	var syncPackSubToggles = function (page, mode, enabled) {
+		// 1) 立即禁将 / 恢复（联机房间菜单、联机对局中不写本地单机禁将表）
+		if (!connectMenu && !_status.connectMode) {
+			var modeKey = get.mode();
+			var bannedKey = modeKey + "_banned";
+			var banned = lib.config[bannedKey];
+			if (!Array.isArray(banned)) {
+				banned = [];
+				lib.config[bannedKey] = banned;
+			}
+			var mapKey = modeKey + "|" + mode;
+			var changed = false;
+			if (enabled) {
+				var restored = autoBannedPackChars[mapKey];
+				if (restored) {
+					for (var idx = 0; idx < restored.length; idx++) {
+						banned.remove(restored[idx]);
+					}
+					delete autoBannedPackChars[mapKey];
+					changed = true;
+				}
+			} else {
+				var info = lib.characterPack[mode] || {};
+				var added = [];
+				for (var charName in info) {
+					if (info[charName] && info[charName].isUnseen) continue;
+					if (!banned.includes(charName)) added.push(charName);
+					banned.add(charName);
+					changed = true;
+				}
+				autoBannedPackChars[mapKey] = added;
+			}
+			if (changed) {
+				game.saveConfig(bannedKey, banned);
+				game.saveConfig("characterPackAutoBanned", autoBannedPackChars);
+				// 保证正在生效的禁将表引用同一数组（正常情况下本来就是同一个数组）
+				if (lib.config.mode == modeKey) lib.config.banned = banned;
+			}
+		}
+		if (!page) return;
+		// 2) 子包开关联动
+		if (lib.characterSort[mode] && page.querySelectorAll) {
+			var subNodes = page.querySelectorAll(".config.toggle");
+			for (var j = 0; j < subNodes.length; j++) {
+				var subConfig = subNodes[j]._link && subNodes[j]._link.config;
+				if (!subConfig || !subConfig._name || !lib.characterSort[mode][subConfig._name]) continue;
+				if (!enabled) {
+					subNodes[j].classList.remove("on");
+					subNodes[j].classList.add("disabled");
+					subNodes[j].style.opacity = "0.5";
+				} else {
+					subNodes[j].classList.remove("disabled");
+					subNodes[j].style.opacity = "";
+					// 按禁将表还原 on/off（算法与 _initLink 里的 boolx 一致）
+					var bannedList = [];
+					if (connectMenu) {
+						var currentMode = cacheMenux.pages[0].firstChild.querySelector(".active");
+						if (currentMode && currentMode.mode) {
+							bannedList = lib.config["connect_" + currentMode.mode + "_banned"] || [];
+						}
+					} else {
+						bannedList = lib.config[get.mode() + "_banned"] || [];
+					}
+					var subList = lib.characterSort[mode][subConfig._name];
+					var on = false;
+					for (var k = 0; k < subList.length; k++) {
+						if (!bannedList.includes(subList[k])) {
+							on = true;
+							break;
+						}
+					}
+					subNodes[j].classList.toggle("on", on);
+				}
+			}
+		}
+		// 3) 刷新武将卡的灰色「已禁用」标记
+		updateActive();
+	};
+	/**
+	 * 【修复】「全部开启」「恢复默认」按钮也走同一套联动逻辑：
+	 * 左侧列表里的每个普通武将包，按 lib.config.characters 的最终结果统一切换子包开关与禁将状态。
+	 */
+	var syncAllPackToggles = function () {
+		if (connectMenu || _status.connectMode) return;
+		var modeKey = get.mode();
+		for (var i = 0; i < start.firstChild.childNodes.length; i++) {
+			var item = start.firstChild.childNodes[i];
+			if (!item.mode || item.mode.startsWith("mode_") || item.mode == "custom") continue;
+			var enabled = lib.config.characters.includes(item.mode);
+			var hasRecord = !!autoBannedPackChars[modeKey + "|" + item.mode];
+			if (enabled && !item.link && !hasRecord) continue;
+			syncPackSubToggles(item.link || null, item.mode, enabled);
+		}
+		updateActive();
+	};
 	var togglePack = function (bool) {
 		var name = this._link.config._name;
 		// 扩展武将包开启逻辑
@@ -130,6 +236,8 @@ export const characterPackMenu = function (connectMenu) {
 				}
 				game.saveConfig("characters", lib.config.characters);
 			}
+			// 【修复】整包开启/关闭后：同步子包开关的显示，并把整包武将立即禁/启用
+			syncPackSubToggles(this.parentNode, name, bool);
 		}
 		updateNodes();
 	};
@@ -517,10 +625,12 @@ export const characterPackMenu = function (connectMenu) {
 		// 下面使用了var的特性，请不要在这里直接改为let
 		var node1 = ui.create.div(".lefttext", "全部开启", start.firstChild, function () {
 			game.saveConfig("characters", lib.config.all.characters);
+			syncAllPackToggles();
 			updateNodes();
 		});
 		var node2 = ui.create.div(".lefttext", "恢复默认", start.firstChild, function () {
 			game.saveConfig("characters", lib.config.defaultcharacters);
+			syncAllPackToggles();
 			updateNodes();
 		});
 		node1.style.marginTop = "12px";
